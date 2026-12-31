@@ -2,7 +2,7 @@
 
 배포·외부 서비스·환경 변수·지금까지 겪은 문제의 기록. 비밀값(비밀번호, 키)은 이 파일에 적지 않는다. "어디에 있는지"만 적는다.
 
-마지막 갱신: 2026-10-23
+마지막 갱신: 2026-12-31
 
 ## 주소
 
@@ -50,6 +50,7 @@ Root Directory는 `apps/web`. Node 22.x.
 | 10/20 | Prisma 설치 실패 (403) | 작업 환경에서 엔진 바이너리 다운로드 차단 | Drizzle ORM으로 교체 |
 | 10/20 | 첫 배포에 환경 변수 없음 | 배포 시 입력 누락 | Environments → Production에서 추가 후 Redeploy |
 | 10/20 | 카카오 로그인 KOE006 | Redirect URI 불일치 — 배포별 임시 주소에서 로그인 시도 | 대표 주소로 Redirect URI 등록, 대표 주소로만 접속 |
+| 12/31 | 로컬 빌드가 "known security vulnerability"로 거부 | Next.js 16.4.2의 보안 취약점. 두 달 사이 패치 릴리스 | next 16.5.3으로 올림. 앞으로 빌드가 이 메시지로 막히면 같은 메이저 안의 최신으로 올린다 |
 | 10/23 | 초대 링크가 잘못된 주소로 생성, 상대가 열면 오류 | 링크를 "현재 요청의 호스트"로 만들어 Vercel 내부 주소가 섞임 | `base-url.ts`: Vercel 대표 도메인(`VERCEL_PROJECT_PRODUCTION_URL`) 우선 사용. error.tsx/not-found.tsx 추가 |
 
 ## 해야 할 운영 작업
@@ -60,6 +61,7 @@ Root Directory는 `apps/web`. Node 22.x.
 - [ ] 개인정보 처리방침·이용약관 페이지 (상용화 전 법률 검토)
 - [ ] 만 14세 미만 가입 차단
 - [ ] 오류 모니터링 (Vercel 로그 외 별도 도구는 아직 없음)
+- [ ] 12/31 배포는 DB 마이그레이션 0001 포함. 배포 로그에 `migrations applied successfully` 확인
 
 ## 확인 명령
 
@@ -70,4 +72,5 @@ npm run dev                  # http://localhost:3000
 npm run demo -w @saibyeol/engine-saju -- 1990-05-15 14:30 1988-12-03 없음
 npx tsx apps/web/scripts/pair-demo.ts 23      # 무작위 두 사람 카드·해설
 npx tsx apps/web/scripts/card-demo.ts 1988-12-03 없음   # 프로필 카드 한 장
+npx tsx apps/web/scripts/today-demo.ts 1988-12-03 없음 2026-12-31   # 나의 결 자세히 + 오늘의 결
 ```

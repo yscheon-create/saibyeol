@@ -19,7 +19,7 @@
     "@auth/drizzle-adapter": "^1.11.3",
     "@saibyeol/engine-saju": "*",
     "drizzle-orm": "^0.45.4",
-    "next": "16.4.2",
+    "next": "^16.5.3",
     "next-auth": "^5.0.0-beta.29",
     "pg": "^8.23.1",
     "react": "19.3.0",
@@ -34,7 +34,7 @@
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
-    "eslint-config-next": "16.4.2",
+    "eslint-config-next": "^16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^2.1.0"

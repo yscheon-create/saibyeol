@@ -2,9 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentUserId } from "@/auth";
 import { deleteMyInfo, saveMyInfo, signOutAction } from "@/app/actions";
-import { ProfileCard } from "@/components/ProfileCard";
+import { ProfileCard, ProfileDetailCard, TodayCard } from "@/components/ProfileCard";
+import { classicTerms, describeDetail } from "@/server/narrative/detail";
+import { describeTodayMe, describeTodayWith, todayKST } from "@/server/daily";
 import { SourceDataForm } from "@/components/SourceDataForm";
-import { getDerivedProfile, getDisplayName, summarizeProfile } from "@/server/profile";
+import { getDerivedProfile, getDisplayName, getShowClassicTerms, summarizeProfile } from "@/server/profile";
 import { getOwnSourceData } from "@/server/source-data";
 import { getOrCreateOpenToken } from "@/server/edges";
 import { MyLink } from "@/components/MyLink";
@@ -33,9 +35,15 @@ export default async function MePage(props: PageProps<"/me">) {
   }
 
   const openUrl = `${await baseUrl()}/u/${await getOrCreateOpenToken(userId)}`;
+  const summary = summarizeProfile(profile);
+  const showClassic = await getShowClassicTerms(userId);
+  const date = todayKST();
+  const [todayMe, todayWith] = [describeTodayMe(profile, date), await describeTodayWith(userId, profile, date)];
   return (
     <section className="pt-8 grid gap-6">
-      <ProfileCard name={name} summary={summarizeProfile(profile)} />
+      <ProfileCard name={name} summary={summary} />
+      <ProfileDetailCard detail={describeDetail(profile, summary.nature.image, summary.nature.season)} classic={showClassic ? classicTerms(profile) : null} showClassic={showClassic} />
+      <TodayCard me={todayMe} withOthers={todayWith} />
       <MyLink url={openUrl} message={openLinkMessage(name)} />
       <div className="card p-5">
         <h3 className="font-semibold">한 사람에게만 보내고 싶다면</h3>

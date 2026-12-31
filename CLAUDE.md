@@ -82,12 +82,14 @@ compare(profileA, profileB, relationshipType) -> CompatibilityVector
 - 로컬 개발: `apps/web/.env.example`을 `.env`로 복사. 개발용 로그인은 `DEV_LOGIN=1`이고 production에서는 절대 켜지지 않는다. 스키마를 바꾸면 `docs/data-model.md`를 먼저 고치고 `npm run db:generate -w @saibyeol/web` → `npm run db:migrate -w @saibyeol/web`.
 - 서버 모듈 지도: `src/server/source-data.ts`(원천정보 — 유일한 접근점), `src/server/profile.ts`(파생 프로파일·호칭), `src/server/edges.ts`(관계 생성·활성화·철회·조회), `src/server/narrative/`(해설 템플릿·렌더러). 서버 액션은 `src/app/actions.ts`.
 - `apps/web/test/source-data-isolation.test.ts`가 SourceData 격리를 검사한다. 이 테스트를 느슨하게 만드는 변경은 하지 않는다.
-- 확인 명령: `npm test` (전체 테스트, 웹 통합 테스트는 DATABASE_URL 필요), `npm run typecheck`, `npm run dev` (http://localhost:3000), `npm run demo -w @saibyeol/engine-saju -- 1990-05-15 14:30 1988-12-03 없음`.
+- 확인 명령: `npm test` (전체 테스트, 웹 통합 테스트는 DATABASE_URL 필요), `npm run typecheck`, `npm run dev` (http://localhost:3000), `npm run demo -w @saibyeol/engine-saju -- 1990-05-15 14:30 1988-12-03 없음`. 새 clone에서는 `apps/web`에서 `npx next typegen`을 한 번 돌려야 `PageProps` 타입 오류가 사라진다.
 
-## 6. 현재 상태 (2026-10-23)
+## 6. 현재 상태 (2026-12-31)
 
 - 배포됨: https://saibyeol.vercel.app (카카오 로그인 동작). 기능 1~4 사용 가능. 운영 정보는 `docs/operations.md`.
-- 프로필 카드: "타고난 결" 문단 + 성향 세 줄.
+- 12/31 추가: **열린 링크**(`/u/[token]`, 누구나 들어와 유형 선택·입력 → A가 확인하면 활성), **나의 결 자세히**(다섯 기운·넘침·모자람, "원래 용어로 보기" 스위치는 본인에게만), **오늘의 결**(오늘의 나 + 관계별 한 줄, 엔진 `dailyTone`).
+- 소유자 재확인(12/31): **사주 앱처럼 보이지 않는다.** 초년·중년·말년/대운 해석, 오늘의 운세(길흉·재물·건강)는 넣지 않는다. 네 기둥은 본인 화면 밖으로 절대 내보내지 않는다.
+- 서버 모듈 추가: `src/server/daily.ts`(오늘의 결), `src/server/narrative/detail.ts`(나의 결 자세히), `narrative/daily-templates.ts`. 관계 로직 `edges.ts`에 `openEdge/confirmEdge/rotateOpenToken`.
 - 다음 작업: 관계 매뉴얼(`docs/relationship-manual.md`) → 기획자의 문장 다듬기 → 첫 사용자 테스트 → 기능 5 공유 카드.
 - 이 대화의 모든 결정은 레포에 적혀 있다. 다른 세션(Claude Code 등)에서 이 레포를 열면 여기서부터 이어가면 된다.
 
