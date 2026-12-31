@@ -7,6 +7,7 @@ import { db, type Db } from "@/db";
 import { compatibilityVectors, narratives, relationshipEdges, users } from "@/db/schema";
 import { getDerivedProfile, getDisplayName } from "./profile";
 import { renderNarrative, type RenderedNarrative } from "./narrative/render";
+import { describeNature } from "./narrative/nature";
 
 export const RELATIONSHIP_TYPE_LABEL: Record<RelationshipType, string> = {
   family: "가족",
@@ -44,6 +45,105 @@ export async function createCandidate(userAId: string, counterpartLabel: string,
     })
     .returning();
   return edge!;
+}
+
+// ───────────────────────── 열린 링크 (12/31) ─────────────────────────
+
+/** 내 열린 링크 토큰. 없으면 만든다 (카드가 있는 사용자만 호출). */
+export async function getOrCreateOpenToken(userId: string): Promise<string> {
+  const row = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { openToken: true } });
+  if (row?.openToken) return row.openToken;
+  const token = newInviteToken();
+  await db.update(users).set({ openToken: token }).where(eq(users.id, userId));
+  return token;
+}
+
+/** 열린 링크 재발급. 이전 링크는 즉시 죽는다. */
+export async function rotateOpenToken(userId: string): Promise<string> {
+  const token = newInviteToken();
+  await db.update(users).set({ openToken: token }).where(eq(users.id, userId));
+  return token;
+}
+
+export interface OpenPreview {
+  ownerId: string;
+  ownerName: string;
+  /** 타고난 결 문단 (원천정보 없음) */
+  natureText: string | null;
+}
+
+/** 열린 링크를 연 사람(로그인 전일 수 있음)에게 보여줄 정보. */
+export async function getOpenPreview(token: string): Promise<OpenPreview | null> {
+  if (!token) return null;
+  const owner = await db.query.users.findFirst({ where: eq(users.openToken, token), columns: { id: true, deletedAt: true } });
+  if (!owner || owner.deletedAt) return null;
+  const profile = await getDerivedProfile(owner.id);
+  if (!profile) return null;
+  return { ownerId: owner.id, ownerName: await getDisplayName(owner.id), natureText: describeNature(profile).text };
+}
+
+/**
+ * B가 A의 열린 링크로 들어와 관계 유형을 고르고 본인 정보를 입력한 뒤 호출된다.
+ * origin=open, userBId가 채워진 candidate(= 확인 대기)를 만든다. 결과는 A가 확인하기 전까지 계산하지 않는다.
+ * 같은 두 사람 사이에 Edge가 이미 있으면 그 id를 돌려준다.
+ */
+export async function openEdge(token: string, userBId: string, types: RelationshipType[]): Promise<{ edgeId: string; existing: boolean }> {
+  const owner = await db.query.users.findFirst({ where: eq(users.openToken, token), columns: { id: true, deletedAt: true } });
+  if (!owner || owner.deletedAt) throw new Error("링크를 찾을 수 없어요");
+  if (owner.id === userBId) throw new Error("내 링크로는 나 자신과의 사이를 열 수 없어요");
+  const uniqueTypes = [...new Set(types)].filter((t) => RELATIONSHIP_TYPES.includes(t));
+  if (uniqueTypes.length === 0) throw new Error("관계 유형을 하나 이상 골라주세요");
+  if (!(await getDerivedProfile(userBId))) throw new Error("먼저 본인 정보를 입력해 주세요");
+
+  const existing = await db.query.relationshipEdges.findFirst({
+    where: and(
+      inArray(relationshipEdges.state, ["candidate", "active"]),
+      or(
+        and(eq(relationshipEdges.userAId, owner.id), eq(relationshipEdges.userBId, userBId)),
+        and(eq(relationshipEdges.userAId, userBId), eq(relationshipEdges.userBId, owner.id)),
+      ),
+    ),
+    columns: { id: true },
+  });
+  if (existing) return { edgeId: existing.id, existing: true };
+
+  const [edge] = await db
+    .insert(relationshipEdges)
+    .values({
+      userAId: owner.id,
+      userBId,
+      counterpartLabel: await getDisplayName(userBId),
+      origin: "open",
+      types: uniqueTypes,
+      inviteToken: newInviteToken(), // 쓰지 않지만 unique 제약 때문에 채운다
+      inviteExpiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 86400_000),
+    })
+    .returning({ id: relationshipEdges.id });
+  return { edgeId: edge!.id, existing: false };
+}
+
+/** A가 열린 링크로 들어온 관계를 확인한다. candidate(origin=open) → active. 유형을 바꿀 수 있다. */
+export async function confirmEdge(edgeId: string, userAId: string, types?: RelationshipType[]): Promise<void> {
+  const edge = await db.query.relationshipEdges.findFirst({ where: eq(relationshipEdges.id, edgeId) });
+  if (!edge || edge.userAId !== userAId) throw new Error("권한이 없어요");
+  if (edge.origin !== "open" || edge.state !== "candidate" || !edge.userBId) throw new Error("확인할 수 있는 관계가 아니에요");
+  const finalTypes = types && types.length ? [...new Set(types)].filter((t) => RELATIONSHIP_TYPES.includes(t)) : edge.types;
+  if (finalTypes.length === 0) throw new Error("관계 유형을 하나 이상 골라주세요");
+
+  const profileA = await getDerivedProfile(userAId);
+  const profileB = await getDerivedProfile(edge.userBId);
+  if (!profileA || !profileB) throw new Error("두 분의 정보가 모두 있어야 해요");
+
+  const userBId = edge.userBId;
+  await db.transaction(async (tx) => {
+    await tx
+      .update(relationshipEdges)
+      .set({ state: "active", types: finalTypes, activatedAt: new Date() })
+      .where(and(eq(relationshipEdges.id, edge.id), eq(relationshipEdges.state, "candidate")));
+    await tx.delete(compatibilityVectors).where(eq(compatibilityVectors.edgeId, edge.id));
+    await tx.delete(narratives).where(eq(narratives.edgeId, edge.id));
+    await computeResults(tx, edge.id, finalTypes, profileA, profileB, await getDisplayName(userAId), await getDisplayName(userBId));
+  });
 }
 
 // ───────────────────────── 초대 링크 ─────────────────────────
@@ -171,9 +271,13 @@ export interface EdgeListItem {
   counterpartName: string;
   types: RelationshipType[];
   state: "candidate" | "active" | "revoked";
+  origin: "invite" | "open";
+  /** 열린 링크로 들어와 A의 확인을 기다리는 중 */
+  awaitingConfirm: boolean;
   inviteToken: string | null;
   headline: string | null;
   iAmA: boolean;
+  counterpartId: string | null;
 }
 
 /** 내 관계 목록. candidate는 A에게만, active는 양쪽에, revoked는 표시하되 결과 없음. */
@@ -186,16 +290,19 @@ export async function listEdgesFor(userId: string): Promise<EdgeListItem[]> {
   const items: EdgeListItem[] = [];
   for (const e of rows) {
     const iAmA = e.userAId === userId;
-    if (!iAmA && e.state === "candidate") continue; // B에게 candidate는 보이지 않는다
+    // 전용 초대의 candidate는 B가 아직 없으므로 A에게만 보인다. 열린 링크의 candidate는 양쪽에 "확인 대기"로 보인다.
+    if (!iAmA && e.state === "candidate" && e.origin === "invite") continue;
     const counterpartName = iAmA
-      ? e.counterpartLabel
+      ? (e.userBId ? await getDisplayName(e.userBId) : e.counterpartLabel)
       : await getDisplayName(e.userAId);
     const first = e.types[0];
     const headline = e.narratives.find((n) => n.relationshipType === first)?.headline ?? null;
     items.push({
-      id: e.id, counterpartName, types: e.types, state: e.state,
-      inviteToken: iAmA && e.state === "candidate" ? e.inviteToken : null,
+      id: e.id, counterpartName, types: e.types, state: e.state, origin: e.origin,
+      awaitingConfirm: e.state === "candidate" && e.origin === "open",
+      inviteToken: iAmA && e.state === "candidate" && e.origin === "invite" ? e.inviteToken : null,
       headline, iAmA,
+      counterpartId: iAmA ? e.userBId : e.userAId,
     });
   }
   return items;
@@ -208,6 +315,8 @@ export interface EdgeResultView {
   labelA: string;
   labelB: string;
   types: RelationshipType[];
+  origin: "invite" | "open";
+  awaitingConfirm: boolean;
   results: Record<string, RenderedNarrative>;
   inviteToken: string | null;
 }
@@ -242,7 +351,8 @@ export async function getEdgeResult(edgeId: string, userId: string): Promise<Edg
   }
   return {
     edgeId: e.id, state: e.state, iAmA, labelA, labelB, types: e.types, results,
-    inviteToken: iAmA && e.state === "candidate" ? e.inviteToken : null,
+    origin: e.origin, awaitingConfirm: e.state === "candidate" && e.origin === "open",
+    inviteToken: iAmA && e.state === "candidate" && e.origin === "invite" ? e.inviteToken : null,
   };
 }
 

@@ -23,6 +23,15 @@ export async function setDisplayName(userId: string, displayName: string): Promi
   await db.update(users).set({ displayName }).where(eq(users.id, userId));
 }
 
+export async function getShowClassicTerms(userId: string): Promise<boolean> {
+  const row = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { showClassicTerms: true } });
+  return row?.showClassicTerms ?? false;
+}
+
+export async function setShowClassicTerms(userId: string, on: boolean): Promise<void> {
+  await db.update(users).set({ showClassicTerms: on }).where(eq(users.id, userId));
+}
+
 /** 프로필 카드에 쓰는 성향 요약. 원천정보나 명리 용어 없이 행동 문장만 쓴다. */
 export interface ProfileCardSummary {
   /** 타고난 결 — 자연의 이미지로 쓴 한 문단 */

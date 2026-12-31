@@ -26,3 +26,8 @@ export async function baseUrl(): Promise<string> {
 export function inviteMessage(inviterName: string): string {
   return `${inviterName}님이 당신의 결을 더 알고 싶어 해요. 정보를 입력하고 ${inviterName}님의 결도 함께 알아보세요.`;
 }
+
+/** 열린 링크와 함께 보내는 문장 */
+export function openLinkMessage(ownerName: string): string {
+  return `${ownerName}님과 어떤 사이인지 읽어보세요. 가족·친구·연인·직장동료, 같은 나라도 사이마다 다르게.`;
+}

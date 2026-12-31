@@ -10,9 +10,11 @@ interface Props {
   initialDisplayName?: string;
   submitLabel: string;
   hidden?: Record<string, string>;
+  /** 폼 맨 위에 넣을 추가 입력 (예: 관계 유형 선택). 같은 <form> 안에 들어간다 */
+  extraFields?: React.ReactNode;
 }
 
-export function SourceDataForm({ action, initial, initialDisplayName, submitLabel, hidden }: Props) {
+export function SourceDataForm({ action, initial, initialDisplayName, submitLabel, hidden, extraFields }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [calendar, setCalendar] = useState<"solar" | "lunar">(initial?.calendarType ?? "solar");
   const [timeKind, setTimeKind] = useState<"known" | "unknown">(initial?.birthTime ? "known" : "unknown");
@@ -21,6 +23,7 @@ export function SourceDataForm({ action, initial, initialDisplayName, submitLabe
   return (
     <form action={formAction} className="grid gap-5">
       {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      {extraFields}
 
       <div>
         <label className="label" htmlFor="displayName">상대에게 보일 이름</label>

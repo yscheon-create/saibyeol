@@ -16,6 +16,10 @@ export const users = pgTable("user", {
   image: text("image"),
   /** 상대에게 보이는 호칭. 가입 직후에는 카카오 닉네임을 복사한다. */
   displayName: text("displayName"),
+  /** 열린 링크 토큰. 사용자당 하나, 설정에서 재발급 가능. 카드가 없으면 null */
+  openToken: text("open_token").unique(),
+  /** "원래 용어로 보기". 본인 화면에만 영향 */
+  showClassicTerms: boolean("show_classic_terms").notNull().default(false),
   createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
   deletedAt: timestamp("deletedAt", { mode: "date" }),
 });
@@ -85,6 +89,8 @@ export const derivedProfiles = pgTable("derived_profile", {
 // ───────────────────────── 관계 ─────────────────────────
 
 export const edgeStateEnum = pgEnum("edge_state", ["candidate", "active", "revoked"]);
+/** invite: A가 B 전용 링크를 만듦 · open: B가 A의 열린 링크로 먼저 들어옴 */
+export const edgeOriginEnum = pgEnum("edge_origin", ["invite", "open"]);
 export const relationshipTypeEnum = pgEnum("relationship_type", ["family", "friend", "romance", "coworker"]);
 export const confidenceEnum = pgEnum("confidence", ["high", "mid", "low"]);
 
@@ -97,6 +103,7 @@ export const relationshipEdges = pgTable(
     /** A가 B를 부르는 이름. B 가입 전부터 존재한다. */
     counterpartLabel: text("counterpart_label").notNull(),
     state: edgeStateEnum("state").notNull().default("candidate"),
+    origin: edgeOriginEnum("origin").notNull().default("invite"),
     types: relationshipTypeEnum("types").array().notNull(),
     inviteToken: text("invite_token").notNull(),
     inviteExpiresAt: timestamp("invite_expires_at", { mode: "date" }).notNull(),

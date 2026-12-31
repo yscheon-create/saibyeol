@@ -11,6 +11,8 @@
 | --- | --- | --- |
 | id | uuid | 기본 키 |
 | displayName | string | 호칭. 실명일 필요 없음 |
+| openToken | string | 열린 링크 토큰 (12/31). 128비트 난수, 사용자당 하나, 설정에서 재발급 가능 |
+| showClassicTerms | boolean | "원래 용어로 보기" (12/31). 기본 false. 본인 화면에만 영향 |
 | authProvider | enum | `kakao` \| `email` (첫 버전은 하나만 쓸 예정) |
 | authSubject | string | 로그인 제공자가 주는 식별자 |
 | createdAt | timestamp | |
@@ -58,6 +60,7 @@ SourceData에서 엔진이 만든 파생값. 관계 엔진과 프로필 카드�
 | userBId | uuid? | 초대받은 사람. candidate 동안은 null일 수 있다 |
 | counterpartLabel | string | A가 B를 부르는 이름. B가 가입하기 전부터 존재한다 |
 | state | enum | `candidate` \| `active` \| `revoked` |
+| origin | enum | `invite`(A가 B 전용 링크를 만듦) \| `open`(B가 A의 열린 링크로 먼저 들어옴). 12/31 추가 |
 | types | enum[] | `family` \| `friend` \| `romance` \| `coworker` 중 하나 이상 |
 | inviteToken | string | 128비트 이상 난수. 만료 14일 |
 | inviteExpiresAt | timestamp | |
@@ -67,6 +70,8 @@ SourceData에서 엔진이 만든 파생값. 관계 엔진과 프로필 카드�
 | revokedBy | uuid? | 철회한 사람 |
 
 같은 두 사람 사이에 Edge는 하나다. 관계 유형을 더하고 싶으면 `types`에 추가한다.
+
+`origin=open`인 Edge는 만들어질 때부터 `userBId`가 채워진 `candidate`다. 이 상태가 "확인 대기"이며, A가 확인하면 `active`가 된다. `inviteToken`은 쓰지 않으므로 무작위 값으로 채운다.
 
 ### CompatibilityVector
 Edge × 관계 유형마다 한 행.
@@ -107,7 +112,9 @@ Edge × 관계 유형마다 한 행. 사용자가 읽는 문장.
 candidate ──activateEdge(B가 SourceData 입력)──▶ active ──revokeEdge(한쪽 철회 또는 탈퇴)──▶ revoked
 ```
 
-- `activateEdge(edgeId, userBId)`: B의 SourceData와 DerivedProfile이 존재할 때만 성공. `userBId`를 채우고 `state=active`, `activatedAt` 기록. 이어서 `types`의 각 유형에 대해 `compare()`와 Narrative 생성을 실행한다.
+- `activateEdge(token, userBId)` (전용 초대): B의 DerivedProfile이 존재할 때만 성공. `userBId`를 채우고 `state=active`, `activatedAt` 기록. 이어서 `types`의 각 유형에 대해 `compare()`와 Narrative 생성을 실행한다.
+- `openEdge(openToken, userBId, types)` (열린 링크, 12/31): A의 `openToken`으로 A를 찾고, B의 DerivedProfile이 존재하면 `origin=open`, `userBId` 채운 `candidate`를 만든다. 결과는 계산하지 않는다. 같은 두 사람의 Edge가 이미 있으면 새로 만들지 않는다.
+- `confirmEdge(edgeId, userAId, types?)` (열린 링크, 12/31): A만 호출 가능. `origin=open`·`candidate`인 Edge를 `active`로 바꾸고 결과를 계산한다. `types`를 넘기면 A가 유형을 바꿀 수 있다. 거절은 `revokeEdge`.
 - `revokeEdge(edgeId, byUserId)`: 되돌릴 수 없다. Vector와 Narrative는 삭제한다(보관하지 않는다).
 - 그 외의 전이는 없다. `revoked → active`로 돌아가려면 새 Edge를 만든다.
 
@@ -118,6 +125,8 @@ candidate ──activateEdge(B가 SourceData 입력)──▶ active ──revok
 | 본인 세션 | 본인 전체 | 본인 전체 | 본인 전체 | 본인이 속한 것 | 본인이 속한 active Edge의 것 |
 | 상대방 세션 | displayName만 | 없음 | 없음 | active인 것만 | active Edge의 것 |
 | 초대 링크 열람(비로그인) | A의 displayName | 없음 | A의 summaryText 일부 | 해당 Edge의 counterpartLabel, types | 없음 |
+| 열린 링크 열람(비로그인) | A의 displayName | 없음 | A의 타고난 결 문단 | 없음 | 없음 |
+| 본인 세션, showClassicTerms=true | 본인 전체 | 본인 전체 | 본인 전체 + pillars·tenGods·elements 표시 | — | — |
 | derive() 로더 | 없음 | 해당 사용자 1건 | 쓰기 | 없음 | 없음 |
 | compare() | 없음 | **없음** | 두 사용자의 것 | 없음 | 쓰기 |
 | 공유 카드 생성 | displayName 둘 | **없음** | **없음** | 없음 | shareableExcerpt만 |

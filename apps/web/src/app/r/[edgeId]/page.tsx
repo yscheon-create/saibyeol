@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { currentUserId } from "@/auth";
-import { revokeRelationship } from "@/app/actions";
+import { confirmRelationship, revokeRelationship } from "@/app/actions";
+import { TypePicker } from "@/components/TypePicker";
 import { CopyLink } from "@/components/CopyLink";
 import { getEdgeResult, RELATIONSHIP_TYPE_LABEL } from "@/server/edges";
 import { FOOTER } from "@/server/narrative/templates";
@@ -19,7 +20,47 @@ export default async function ResultPage(props: PageProps<"/r/[edgeId]">) {
   const me = view.iAmA ? view.labelA : view.labelB;
   const other = view.iAmA ? view.labelB : view.labelA;
 
-  // ─── 초대 대기 (A만 볼 수 있음) ───
+  // ─── 확인 대기 (열린 링크로 들어온 관계) ───
+  if (view.state === "candidate" && view.awaitingConfirm) {
+    const error = typeof sp.error === "string" ? sp.error : null;
+    if (view.iAmA) {
+      return (
+        <section className="pt-8">
+          <p className="text-xs font-semibold text-mid">확인 대기</p>
+          <h1 className="text-2xl font-bold tracking-tight mt-1 leading-snug">{other}님이<br />당신과의 사이를 열었어요</h1>
+          <p className="text-ink-2 text-sm mt-3 leading-relaxed">
+            {other}님은 두 분을 <b>{view.types.map((t) => RELATIONSHIP_TYPE_LABEL[t]).join("·")}</b> 사이로 골랐어요.
+            맞으면 그대로 확인하고, 다르면 바꿔서 확인해 주세요. 확인하면 두 분 모두에게 결과가 열려요.
+          </p>
+          {error && <p className="mt-4 text-sm text-warm">{error}</p>}
+          <form action={confirmRelationship} className="mt-6 grid gap-4">
+            <input type="hidden" name="edgeId" value={view.edgeId} />
+            <TypePicker defaultChecked={view.types} />
+            <button className="btn btn-primary">확인하고 사이 열기</button>
+          </form>
+          <form action={revokeRelationship} className="mt-8">
+            <input type="hidden" name="edgeId" value={view.edgeId} />
+            <button className="text-sm text-ink-3 hover:text-warm">열지 않을래요</button>
+          </form>
+        </section>
+      );
+    }
+    return (
+      <section className="pt-8">
+        <p className="text-xs font-semibold text-mid">확인 대기</p>
+        <h1 className="text-2xl font-bold tracking-tight mt-1 leading-snug">{other}님이 확인하면<br />두 사람의 사이가 열려요</h1>
+        <p className="text-ink-2 text-sm mt-3 leading-relaxed">
+          {other}님께 <b>{view.types.map((t) => RELATIONSHIP_TYPE_LABEL[t]).join("·")}</b> 사이로 열어두었어요. {other}님이 확인하는 순간 여기에 결과가 나타나요.
+        </p>
+        <div className="mt-8 flex gap-2">
+          <Link href="/people" className="btn btn-ghost">내 사이로</Link>
+          <Link href="/me" className="btn btn-primary">내 링크 보내기</Link>
+        </div>
+      </section>
+    );
+  }
+
+  // ─── 초대 대기 (전용 초대, A만 볼 수 있음) ───
   if (view.state === "candidate") {
     const url = `${await baseUrl()}/i/${view.inviteToken}`;
     const message = inviteMessage(me);
@@ -43,8 +84,8 @@ export default async function ResultPage(props: PageProps<"/r/[edgeId]">) {
   if (view.state === "revoked") {
     return (
       <section className="pt-16 text-center">
-        <h1 className="text-xl font-bold">닫힌 사이예요</h1>
-        <p className="text-sm text-ink-2 mt-2">한 분이 관계를 닫았거나 정보를 삭제했어요.</p>
+        <h1 className="text-xl font-bold">{view.origin === "open" && !view.iAmA ? "열리지 않았어요" : "닫힌 사이예요"}</h1>
+        <p className="text-sm text-ink-2 mt-2">{view.origin === "open" && !view.iAmA ? "이번에는 사이가 열리지 않았어요." : "한 분이 관계를 닫았거나 정보를 삭제했어요."}</p>
         <Link href="/people" className="btn btn-ghost mt-8">내 사이로</Link>
       </section>
     );

@@ -8,6 +8,13 @@
       "when": 1792418785621,
       "tag": "0000_superb_nighthawk",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798684882858,
+      "tag": "0001_open_link_and_terms",
+      "breakpoints": true
     }
   ]
 }
